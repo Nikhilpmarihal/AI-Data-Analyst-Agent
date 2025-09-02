@@ -1,0 +1,287 @@
+{
+  "name": "My workflow 4",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "d339439e-7c24-4d3d-8068-88df31283ce8",
+      "name": "When chat message received",
+      "webhookId": "fa593787-6a89-4359-96b8-00e048ef4f40"
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        256,
+        240
+      ],
+      "id": "fe0e3875-5d8d-43d5-9f29-418a703816a7",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1ZUwEfPQm2dSefVYwSgl2NP1Y3mdtkLALWi4oZ5w-mSQ",
+          "mode": "list",
+          "cachedResultName": "EV Car Analysis",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ZUwEfPQm2dSefVYwSgl2NP1Y3mdtkLALWi4oZ5w-mSQ/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ZUwEfPQm2dSefVYwSgl2NP1Y3mdtkLALWi4oZ5w-mSQ/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        416,
+        208
+      ],
+      "id": "75443a18-b26a-4fd2-96e2-f718af157309",
+      "name": "Get row(s) in sheet in Google Sheets",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "asj0bqyNkVsfO2x1",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let rawOutput = items[0].json.output;\n\nrawOutput = rawOutput.replace(/^```json\\s*|\\s*```$/g, '');\nrawOutput = rawOutput.replace(/`json\\s*/,''); \n\nlet parsed = {};\ntry {\n    const firstParse = JSON.parse(rawOutput);\n    if (typeof firstParse === 'string') {\n        parsed = JSON.parse(firstParse);\n    } else {\n        parsed = firstParse;\n    }\n} catch (err) {\n    throw new Error('Failed to parse AI Agent output as JSON: ' + err.message);\n}\n\nreturn [\n    {\n    json: {\n      labels: parsed.labels ?? [],\n      values: parsed.values ?? []\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        544,
+        -112
+      ],
+      "id": "b001250e-0f04-4236-9457-ef937f0dde0c",
+      "name": "Clean Data"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "=You are a data visualization assistant.\n\nThe user will give a request like:\n\n- \"Show revenue per month as a line chart for 2024\"\n\n- \"Show number of sold units per product\"\n\n- \"Give me the sales for region North\"\n\nYour task:\n\nSelect the right data filters (like year, product, region) based on the user’s request.\n\nPrepare two arrays: one for labels and one for numeric values.\n\nAlways return only a valid JSON object (no markdown, no explanations, no code block).\n\nYou must return valid JSON only, without any markdown, prefix, backticks, or extra text.\nExample output:\n{\"labels\": [\"...\"], \"values\": [123, 456]}\n\nDo not include any explanations or formatting."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "0aedc44c-5b49-4c13-b873-6ca83a102e0f",
+      "name": "Data Analyst"
+    },
+    {
+      "parameters": {
+        "jsCode": "const labels = $('Clean Data').first().json.labels;\nconst values = $('Clean Data').first().json.values;\n\n// Ensure arrays are valid\nconst cleanedLabels = labels.map(l => String(l));\nconst cleanedValues = values.map(v => Number(v));\n\n// Config: Line Chart\nconst configLine = {\n  type: 'line',\n  data: {\n    labels: cleanedLabels,\n    datasets: [{\n      label: 'Amount',\n      data: cleanedValues,\n      borderWidth: 3,\n      pointStyle: 'circle'\n    }]\n  },\n  options: {\n    scales: {\n      y: { beginAtZero: true }\n    }\n  }\n};\n\n// Config: Bar Chart\nconst configBar = {\n  type: 'bar',\n  data: {\n    labels: cleanedLabels,\n    datasets: [{\n      label: 'Amount',\n      data: cleanedValues,\n      borderWidth: 3\n    }]\n  },\n  options: {\n    scales: {\n      y: { beginAtZero: true }\n    }\n  }\n};\n\n// Config: Pie Chart\nconst configPie = {\n  type: 'pie',\n  data: {\n    labels: cleanedLabels,\n    datasets: [{\n      label: 'Amount',\n      data: cleanedValues\n    }]\n  }\n};\n\n// Encode URLs\nconst chartLineUrl = `https://quickchart.io/chart?c=${encodeURIComponent(JSON.stringify(configLine))}`;\nconst chartBarUrl  = `https://quickchart.io/chart?c=${encodeURIComponent(JSON.stringify(configBar))}`;\nconst chartPieUrl  = `https://quickchart.io/chart?c=${encodeURIComponent(JSON.stringify(configPie))}`;\n\n// Return result\nreturn [{\n  json: {\n    ...items.json,\n    chartLineUrl,\n    chartBarUrl,\n    chartPieUrl\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1072,
+        240
+      ],
+      "id": "70633b0e-6f29-4031-a815-6d253b686df3",
+      "name": "HTML"
+    },
+    {
+      "parameters": {
+        "sendTo": "nikhilpmarihal@gmail.com",
+        "subject": "Data Analysis Report",
+        "message": "=<div style=\"font-family: Arial, sans-serif; color: #333;\">\n\n  <h2>📊 Data Analysis Summary</h2>\n\n  <!-- Message Box -->\n  <div style=\"\n    background-color: #f9f9f9;\n    border: 1px solid #ddd;\n    border-radius: 6px;\n    padding: 12px 15px;\n    margin-bottom: 20px;\n    font-size: 0.95em;\n    line-height: 1.5;\">\n    {{ $json.message_content }}\n  </div>\n\n  <!-- Charts Table -->\n  <table cellspacing=\"10\" cellpadding=\"0\" border=\"0\" style=\"width: 100%;\">\n    <tr>\n      <!-- Line Chart -->\n      <td align=\"center\" valign=\"top\" style=\"width: 33%;\">\n        <h3>📈 Line Chart</h3>\n        <img src=\"{{ $json.chartLineUrl }}\" \n             alt=\"Line Chart\"\n             style=\"max-width: 100%; border: 1px solid #ddd; border-radius: 4px;\">\n      </td>\n\n      <!-- Bar Chart -->\n      <td align=\"center\" valign=\"top\" style=\"width: 33%;\">\n        <h3>📊 Bar Chart</h3>\n        <img src=\"{{ $json.chartBarUrl }}\" \n             alt=\"Bar Chart\"\n             style=\"max-width: 100%; border: 1px solid #ddd; border-radius: 4px;\">\n      </td>\n\n      <!-- Pie Chart -->\n      <td align=\"center\" valign=\"top\" style=\"width: 33%;\">\n        <h3>🍰 Pie Chart</h3>\n        <img src=\"{{ $json.chartPieUrl }}\" \n             alt=\"Pie Chart\"\n             style=\"max-width: 100%; border: 1px solid #ddd; border-radius: 4px;\">\n      </td>\n    </tr>\n  </table>\n\n  <p style=\"font-size: 0.9em; color: #888;\">\n    Generated automatically by your AI analysis assistant ✨\n  </p>\n\n</div>\n",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        1280,
+        16
+      ],
+      "id": "3327236f-91f5-4685-83f2-3435fe79e1f1",
+      "name": "Send a message",
+      "webhookId": "13e2339f-1df6-4072-827e-ace3fbfd07b5",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "DPLRcWMnHpdDYemx",
+          "name": "Gmail account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $('When chat message received').item.json.chatInput }}"
+            },
+            {
+              "content": "You are a professional data analyst assistant. You will receive two arrays: An array of item labels (e.g. product names) An array of numeric values (e.g. sales or profit figures for those products). Your task is to analyze this dataset and generate a clear, natural-language summary suitable for inclusion in a professional email. Your summary must: Begin with a general overview of how many items were analyzed and the total and average value Identify and name the highest-performing item and its value Identify and name the lowest-performing item and its value Comment briefly on any noticeable spread, disparity, or distribution in performance Optionally suggest that further review might be needed if there’s a large gap between top and bottom performers Style: Professional, polished English 3–5 concise sentences No formatting, markdown, or bullet points — plain text only \nThe dataset includes 30 vehicles, providing a total electric range of 9,315 km and an average of 310.50 km per vehicle. The Tesla Nexon EV from 2023 delivered the highest range at 490 km, while the MG ZS EV from 2020 recorded the lowest at 149 km. There is a considerable gap in performance across the vehicles, indicating that certain models are significantly more efficient than others. This disparity suggests that top-performing models like Tesla’s may be driving overall performance, while lower-range models could merit closer examination.\n"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        752,
+        48
+      ],
+      "id": "775dec7b-4afe-4a47-84e1-cd125fc1ef6f",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "jUiDV3Vbj7MAGCw5",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        80,
+        208
+      ],
+      "id": "61e37c70-ca68-47f8-84b2-3edd601b88ed",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "jUiDV3Vbj7MAGCw5",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "Data Analyst",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "Data Analyst",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet in Google Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "Data Analyst",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean Data": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Data Analyst": {
+      "main": [
+        [
+          {
+            "node": "Clean Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Data Analyst",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "pinData": {},
+  "triggerCount": 0,
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
